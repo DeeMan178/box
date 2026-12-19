@@ -203,8 +203,10 @@ class SyncEngine(
         buildJsonObject { payload.forEach { (key, value) -> put(key, value) } }.toString()
 
     companion object {
+        private val payloadJson = Json { ignoreUnknownKeys = true }
+
         fun payloadFromJson(raw: String): Map<String, String> = runCatching {
-            Json { ignoreUnknownKeys = true }.parseToJsonElement(raw).jsonObject
+            payloadJson.parseToJsonElement(raw).jsonObject
                 .mapValues { (_, value) -> value.jsonPrimitive.content }
         }.getOrDefault(emptyMap())
     }

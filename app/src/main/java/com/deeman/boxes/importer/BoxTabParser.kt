@@ -73,8 +73,8 @@ object BoxTabParser {
                     index != nameSourceIndex && (column == null || column == Column.OTHER)
                 }
                 .map { (index, value) ->
-                    val title = headerRow?.getOrNull(index)?.trim()
-                    val label = if (!title.isNullOrBlank() && headerIndex != null) title else "Столбец ${index + 1}"
+                    val title = headerRow?.getOrNull(index)?.trim().orEmpty()
+                    val label = title.ifBlank { "Столбец ${index + 1}" }
                     "$label: $value"
                 }
 
