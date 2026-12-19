@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
@@ -67,7 +68,7 @@ class SheetsApi(
             "fields" to "properties.title,sheets.properties,sheets.protectedRanges.description",
             "includeGridData" to "false",
         ))
-        val body = execute(Request.Builder().url(url).get(), requireAuth = true).jsonObject
+        val body = execute(Request.Builder().url(url).get().build(), requireAuth = true).jsonObject
         val title = body["properties"]?.jsonObject?.get("title")?.jsonPrimitive?.content ?: ""
         val tabs = mutableListOf<TabMeta>()
         val protections = mutableSetOf<String>()
@@ -92,7 +93,7 @@ class SheetsApi(
             "dateTimeRenderOption" to "SERIAL_NUMBER",
             "majorDimension" to "ROWS",
         ))
-        val body = execute(Request.Builder().url(url).get(), requireAuth = true)
+        val body = execute(Request.Builder().url(url).get().build(), requireAuth = true)
         if (body is JsonNull) return emptyList()
         val rows = body.jsonObject["values"]?.jsonArray ?: return emptyList()
         return rows.map { row ->
@@ -116,7 +117,7 @@ class SheetsApi(
         }
         val url = url("$spreadsheetId/values:batchUpdate")
         execute(
-            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)),
+            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)).build(),
             requireAuth = true,
         )
     }
@@ -133,7 +134,7 @@ class SheetsApi(
             mapOf("valueInputOption" to "RAW", "insertDataOption" to "INSERT_ROWS"),
         )
         execute(
-            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)),
+            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)).build(),
             requireAuth = true,
         )
     }
@@ -143,7 +144,7 @@ class SheetsApi(
         val payload = buildJsonObject { put("requests", requests) }
         val url = url("$spreadsheetId:batchUpdate")
         execute(
-            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)),
+            Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMediaType)).build(),
             requireAuth = true,
         )
     }
