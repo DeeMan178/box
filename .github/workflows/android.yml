@@ -70,6 +70,32 @@ jobs:
           echo "versionCode = ${{ github.run_number }}"
           echo "versionName = 1.0.${{ github.run_number }}"
 
+      # === TEMPORARY SIGNING SMOKE TEST (will be removed) ===
+      - name: SMOKE - generate throwaway key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoketest -keypass smoketest \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 1 -dname "CN=smoke"
+      - name: SMOKE - build signed release
+        env:
+          BOX_KEYSTORE_PATH: ${{ runner.temp }}/smoke.jks
+          BOX_KEYSTORE_PASSWORD: smoketest
+          BOX_KEY_ALIAS: smoke
+          BOX_KEY_PASSWORD: smoketest
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:printBuildInfo :app:assembleRelease --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+      - name: SMOKE - verify signature
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n 1)
+          echo "SMOKE APK: $APK" | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E "^package:" | tee -a "$RUNNER_TEMP/ci.log"
+      # === END SMOKE TEST ===
+
       - name: Unit tests
         env:
           BUILD_VERSION_CODE: ${{ github.run_number }}
