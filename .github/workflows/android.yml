@@ -193,10 +193,18 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           {
-            echo "### Лог упавшей сборки (последние строки)"
+            echo "### Ошибки сборки"
             echo '```'
-            tail -c 40000 "$RUNNER_TEMP/ci.log" 2>/dev/null || echo "(лог пуст)"
+            grep -E "^(e|w): |^FAILURE:|^\* What went wrong|^> Task .*FAILED" "$RUNNER_TEMP/ci.log" 2>/dev/null | head -120 || echo "(ошибок не найдено)"
             echo '```'
+            echo ""
+            echo "<details><summary>хвост лога</summary>"
+            echo ""
+            echo '```'
+            tail -c 6000 "$RUNNER_TEMP/ci.log" 2>/dev/null || echo "(лог пуст)"
+            echo '```'
+            echo ""
+            echo "</details>"
           } > "$RUNNER_TEMP/comment.md"
           gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || echo "cannot comment"
 
