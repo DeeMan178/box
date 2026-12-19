@@ -29,19 +29,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Version info
+      - name: Environment info
         run: |
-          echo "versionCode = ${{ github.run_number }}"
-          echo "versionName = 1.0.${{ github.run_number }}"
+          {
+            echo "=== java ==="; java -version 2>&1
+            echo "=== sdk ==="; echo "ANDROID_HOME=${ANDROID_HOME:-}"; echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+            ls -la "${ANDROID_HOME:-/usr/local/lib/android/sdk}" 2>&1 || true
+            echo "--- platforms ---"; ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" 2>&1 || true
+            echo "--- build-tools ---"; ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" 2>&1 || true
+            echo "--- gradle ---"; gradle --version 2>&1 | head -20
+          } 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       # Signing secrets are never exposed to pull requests from forks.
-      # Same-repository pull requests are allowed to reuse the persistent test key.
+      # Same-repository pull requests may reuse the persistent test key.
       - name: Check signing secrets
         id: signing
         env:
@@ -53,25 +56,34 @@ jobs:
           allowed="true"
           if [ "${{ github.event_name }}" = "pull_request" ] && [ "${PR_HEAD_REPO}" != "${{ github.repository }}" ]; then
             allowed="false"
-            echo "Pull request from a fork: signing secrets are not available."
+            echo "Pull request from a fork: signing secrets are not available." | tee -a "$RUNNER_TEMP/ci.log"
           fi
           if [ -z "${KEYSTORE_BASE64}" ] || [ -z "${KEYSTORE_PASSWORD}" ]; then
             allowed="false"
-            echo "Signing secrets are not configured."
+            echo "Signing secrets are not configured." | tee -a "$RUNNER_TEMP/ci.log"
           fi
           echo "available=${allowed}" >> "$GITHUB_OUTPUT"
+
+      - name: Version info
+        run: |
+          echo "versionCode = ${{ github.run_number }}"
+          echo "versionName = 1.0.${{ github.run_number }}"
 
       - name: Unit tests
         env:
           BUILD_VERSION_CODE: ${{ github.run_number }}
           BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Lint
         env:
           BUILD_VERSION_CODE: ${{ github.run_number }}
           BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
-        run: ./gradlew :app:lintDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:lintDebug --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Decode keystore
         if: steps.signing.outputs.available == 'true'
@@ -81,7 +93,7 @@ jobs:
           set -euo pipefail
           umask 077
           printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${RUNNER_TEMP}/box-release.jks"
-          ls -l "${RUNNER_TEMP}/box-release.jks"
+          ls -l "${RUNNER_TEMP}/box-release.jks" | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Build signed release APK
         if: steps.signing.outputs.available == 'true'
@@ -92,7 +104,9 @@ jobs:
           BOX_KEY_PASSWORD: ${{ secrets.BOX_KEY_PASSWORD }}
           BUILD_VERSION_CODE: ${{ github.run_number }}
           BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
-        run: ./gradlew :app:assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleRelease --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Verify APK signature and version
         if: steps.signing.outputs.available == 'true'
@@ -100,23 +114,26 @@ jobs:
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           BUILD_TOOLS=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n 1)
-          echo "### Подписанный APK" >> "$GITHUB_STEP_SUMMARY"
-          "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat /tmp/certs.txt >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E "^package:" | tee /tmp/badging.txt
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "versionCode = ${{ github.run_number }}, versionName = 1.0.${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: ${APK}" | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/aapt2" dump badging "$APK" 2>&1 | grep -E "^package:" | tee -a "$RUNNER_TEMP/ci.log"
           mkdir -p out
           cp "$APK" "out/boxes-1.0.${{ github.run_number }}.apk"
+          {
+            echo "### Подписанный APK"
+            echo '```'
+            tail -n 40 "$RUNNER_TEMP/ci.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build debug APK (unsigned release path not available)
+      - name: Build debug APK (no persistent signing key available)
         if: steps.signing.outputs.available != 'true'
         env:
           BUILD_VERSION_CODE: ${{ github.run_number }}
           BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
       - name: Warn about missing signing secrets
         if: steps.signing.outputs.available != 'true'
@@ -156,6 +173,15 @@ jobs:
           path: |
             app/build/reports/tests/**
             app/build/reports/lint-results-debug.html
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-log
+          path: ${{ runner.temp }}/ci.log
           retention-days: 7
           if-no-files-found: warn
 
