@@ -462,7 +462,7 @@ echo "googleWebClientId=ВАШ_WEB_CLIENT_ID.apps.googleusercontent.com" >> loca
 
 Unit-тесты (JVM, без эмулятора), `./gradlew :app:testDebugUnitTest`:
 
-* `MergeEngineTest` — 12 сценариев слияния: вставка из таблицы, победа одной из сторон,
+* `MergeEngineTest` — 13 сценариев слияния: вставка из таблицы, победа одной из сторон,
   конфликт при одновременной правке, отсутствие дублей конфликтов, удаление в таблице,
   сохранение локальной правки при исчезнувшей строке, «осиротевшие» вещи, нечитаемая дата.
 * `SheetSchemaTest` — маппинг строк таблицы в объекты и обратно, отбрасывание мусорных строк,
@@ -472,9 +472,9 @@ Unit-тесты (JVM, без эмулятора), `./gradlew :app:testDebugUnitT
 * `TimestampsTest` — ISO-8601, epoch, serial-дата Google Sheets, «человеческий» формат, мусор,
   экранирование `LIKE`.
 
-Результат последнего успешного запуска
-(<https://github.com/DeeMan178/box/actions/runs/50549026960>):
-**34 unit-теста, 0 падений, 0 ошибок**, `lintDebug` — успешно, debug APK собран.
+Пример успешного запуска
+(<https://github.com/DeeMan178/box/actions/runs/50549551691>):
+**35 unit-тестов, 0 падений, 0 ошибок**, `lintDebug` — успешно, debug APK собран (12 МБ).
 Артефакты того запуска: `boxes-apk-UNSTABLE-SIGNATURE` (debug APK, 12 МБ), `reports`
 (отчёты тестов и lint), `ci-log` (полный лог сборки).
 
