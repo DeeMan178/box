@@ -19,6 +19,10 @@ jobs:
     name: Tests + APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # Web OAuth client id is NOT a secret (it ships inside the APK), but keep it out of git.
+      # Set it as an Actions *variable* (or *secret*) named GOOGLE_WEB_CLIENT_ID.
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
 
     steps:
       - name: Checkout
@@ -94,6 +98,9 @@ jobs:
           echo "SMOKE APK: $APK" | tee -a "$RUNNER_TEMP/ci.log"
           "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | tee -a "$RUNNER_TEMP/ci.log"
           "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E "^package:" | tee -a "$RUNNER_TEMP/ci.log"
+          echo "::notice title=SMOKE package::$( "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E '^package:' )"
+          echo "::notice title=SMOKE sha1::$( "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | grep -i 'SHA-1 certificate' | head -1 )"
+          echo "::notice title=SMOKE sha256::$( "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | grep -i 'SHA-256 certificate' | head -1 )"
       # === END SMOKE TEST ===
 
       - name: Unit tests
@@ -144,6 +151,8 @@ jobs:
           echo "APK: ${APK}" | tee -a "$RUNNER_TEMP/ci.log"
           "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
           "${BUILD_TOOLS}/aapt2" dump badging "$APK" 2>&1 | grep -E "^package:" | tee -a "$RUNNER_TEMP/ci.log"
+          echo "::notice title=APK package::$( "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E '^package:' )"
+          echo "::notice title=APK SHA-1::$( "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | grep -i 'SHA-1 certificate' | head -1 )"
           mkdir -p out
           cp "$APK" "out/boxes-1.0.${{ github.run_number }}.apk"
           {
