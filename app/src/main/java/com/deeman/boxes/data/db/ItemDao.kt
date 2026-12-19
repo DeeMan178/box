@@ -62,7 +62,4 @@ interface ItemDao {
 
     @Query("DELETE FROM items WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
-
-    @Query("UPDATE items SET box_id = :boxId, updated_at = :now, dirty = 1, sort_key = sort_key WHERE id IN (:ids)")
-    suspend fun reassignBox(ids: List<String>, boxId: String, now: Long)
 }
