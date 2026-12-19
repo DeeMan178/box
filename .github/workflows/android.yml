@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -184,6 +185,20 @@ jobs:
           path: ${{ runner.temp }}/ci.log
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Publish build log to the pull request
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Лог упавшей сборки (последние строки)"
+            echo '```'
+            tail -c 40000 "$RUNNER_TEMP/ci.log" 2>/dev/null || echo "(лог пуст)"
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || echo "cannot comment"
 
       - name: Clean up keystore
         if: always()
