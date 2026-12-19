@@ -73,6 +73,13 @@ class AppPreferences(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    /** Only the error text changes; the timestamp of the last *successful* sync is preserved. */
+    suspend fun setSyncMessage(message: String?) {
+        dataStore.edit { prefs ->
+            if (message.isNullOrBlank()) prefs.remove(Keys.lastSyncMessage) else prefs[Keys.lastSyncMessage] = message
+        }
+    }
+
     suspend fun setLastSync(at: Long?, message: String?) {
         dataStore.edit { prefs ->
             if (at == null) prefs.remove(Keys.lastSyncAt) else prefs[Keys.lastSyncAt] = at

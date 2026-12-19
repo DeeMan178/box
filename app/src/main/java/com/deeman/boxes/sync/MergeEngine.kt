@@ -16,6 +16,8 @@ import com.deeman.boxes.remote.SheetSchema
  *  - only locally, already synced, unchanged locally -> the sheet row disappeared: delete locally
  *  - changed on one side only -> that side wins
  *  - changed on both sides -> CONFLICT, nothing is overwritten, the user chooses
+ *  - changed locally but never synced to this row (`syncedUpdatedAt == null`) -> push it: there is no
+ *    common base to compare with, and this is also the state right after the user chose "оставить моё"
  *
  * "Changed locally" is tracked by the `dirty` flag, "changed remotely" by comparing the sheet
  * timestamp with the value we last successfully wrote (`syncedUpdatedAt`).
@@ -89,6 +91,7 @@ object MergeEngine {
             val remoteChanged = remoteChanged(base, remote.updatedAt)
             when {
                 !localChanged && remoteChanged -> updateBoxes += SheetSchema.boxFromRemote(remote, now)
+                localChanged && base == null -> Unit // never synced on this device: local version is pushed
                 localChanged && remoteChanged -> conflicts += DetectedConflict(
                     entityType = EntityType.BOX,
                     entityId = local.id,
@@ -154,6 +157,7 @@ object MergeEngine {
             val remoteChanged = remoteChanged(base, remote.updatedAt)
             when {
                 !localChanged && remoteChanged -> updateItems += SheetSchema.itemFromRemote(remote, now)
+                localChanged && base == null -> Unit // never synced on this device: local version is pushed
                 localChanged && remoteChanged -> conflicts += DetectedConflict(
                     entityType = EntityType.ITEM,
                     entityId = local.id,

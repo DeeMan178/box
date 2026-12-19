@@ -235,7 +235,9 @@ class BoxRepository(
             val updated: BoxEntity? = when {
                 keepLocal && local != null -> local.copy(
                     updatedAt = now,
-                    syncedUpdatedAt = conflict.remoteUpdatedAt,
+                    // null = "no common base": the next sync pushes this version over the sheet row
+                    // instead of reporting the very same conflict again.
+                    syncedUpdatedAt = null,
                     dirty = true,
                     hasConflict = false,
                     deleted = false,
@@ -247,7 +249,7 @@ class BoxRepository(
                     location = payload["Место хранения"].orEmpty(),
                     note = payload["Примечание"].orEmpty(),
                     now = now,
-                ).copy(syncedUpdatedAt = conflict.remoteUpdatedAt)
+                )
                 local != null -> local.copy(
                     code = payload["Код"].orEmpty(),
                     name = payload["Название"].orEmpty(),
@@ -268,7 +270,9 @@ class BoxRepository(
             val updated: ItemEntity? = when {
                 keepLocal && local != null -> local.copy(
                     updatedAt = now,
-                    syncedUpdatedAt = conflict.remoteUpdatedAt,
+                    // null = "no common base": the next sync pushes this version over the sheet row
+                    // instead of reporting the very same conflict again.
+                    syncedUpdatedAt = null,
                     dirty = true,
                     hasConflict = false,
                     deleted = false,
@@ -282,7 +286,7 @@ class BoxRepository(
                     details = payload["Подробности"].orEmpty(),
                     note = payload["Примечание"].orEmpty(),
                     now = now,
-                ).copy(syncedUpdatedAt = conflict.remoteUpdatedAt)
+                )
                 local != null -> local.copy(
                     boxId = remoteBoxId ?: local.boxId,
                     name = payload["Название"].orEmpty(),

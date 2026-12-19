@@ -117,7 +117,7 @@ class SyncEngine(
             is SyncOutcome.Offline -> outcome.message
             else -> null
         }
-        prefs.setLastSync(null, message)
+        prefs.setSyncMessage(message)
         status.applyOutcome(outcome, null)
     }
 

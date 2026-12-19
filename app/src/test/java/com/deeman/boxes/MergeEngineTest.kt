@@ -139,6 +139,20 @@ class MergeEngineTest {
     }
 
     @Test
+    fun `local version without a common base is pushed, not treated as a conflict`() {
+        // State right after the user chose "оставить моё": no base to compare with.
+        val plan = MergeEngine.plan(
+            localBoxes = listOf(localBox(id = "22222222-2222-3333-4444-555555555555", dirty = true, syncedUpdatedAt = null, updatedAt = 200L)),
+            localItems = emptyList(),
+            remoteBoxes = listOf(remoteBox(id = "22222222-2222-3333-4444-555555555555", name = "Из таблицы", updatedAt = 150L)),
+            remoteItems = emptyList(),
+            now = now,
+        )
+        assertTrue(plan.conflicts.isEmpty())
+        assertTrue(plan.updateBoxes.isEmpty())
+    }
+
+    @Test
     fun `conflict is not duplicated while it is unresolved`() {
         val plan = MergeEngine.plan(
             localBoxes = listOf(localBox(dirty = true, updatedAt = 200L, hasConflict = true)),
