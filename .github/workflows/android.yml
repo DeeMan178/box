@@ -221,7 +221,11 @@ jobs:
           {
             echo "### Ошибки сборки"
             echo '```'
-            grep -E "^(e|w): |^FAILURE:|^\* What went wrong|^> Task .*FAILED" "$RUNNER_TEMP/ci.log" 2>/dev/null | head -120 || echo "(ошибок не найдено)"
+            grep -E "^(e): " "$RUNNER_TEMP/ci.log" 2>/dev/null | head -80 || true
+            echo '```'
+            echo ""
+            echo '```'
+            awk '/\* What went wrong/{flag=1} flag' "$RUNNER_TEMP/ci.log" 2>/dev/null | head -40 || true
             echo '```'
             echo ""
             echo "<details><summary>хвост лога</summary>"

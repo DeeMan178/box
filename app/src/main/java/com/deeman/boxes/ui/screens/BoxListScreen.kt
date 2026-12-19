@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -174,7 +174,7 @@ fun BoxListScreen(
                     title = "Пока нет коробок",
                     subtitle = "Создайте первую коробку, укажите её код и место хранения — " +
                         "потом положите в неё вещи и находите их поиском.",
-                    icon = Icons.Default.List,
+                    icon = Icons.AutoMirrored.Filled.List,
                 )
             } else {
                 LazyColumn(
