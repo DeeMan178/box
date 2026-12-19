@@ -82,6 +82,37 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
 
+      - name: Unit test summary
+        if: always()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(app/build/test-results/testDebugUnitTest/*.xml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::warning title=Unit tests::Отчёты unit-тестов не найдены"
+            exit 0
+          fi
+          read -r total failures errors skipped < <(awk '
+            /<testsuite / {
+              for (i = 1; i <= NF; i++) {
+                if ($i ~ /^tests="/)      { gsub(/[^0-9]/, "", $i); t += $i }
+                if ($i ~ /^failures="/)   { gsub(/[^0-9]/, "", $i); f += $i }
+                if ($i ~ /^errors="/)     { gsub(/[^0-9]/, "", $i); e += $i }
+                if ($i ~ /^skipped="/)    { gsub(/[^0-9]/, "", $i); s += $i }
+              }
+            }
+            END { printf "%d %d %d %d\n", t, f, e, s }' "${files[@]}")
+          echo "Unit tests: ${total}, failures: ${failures}, errors: ${errors}, skipped: ${skipped}" | tee -a "$RUNNER_TEMP/ci.log"
+          {
+            echo "### Unit-тесты"
+            echo "- всего: ${total}"
+            echo "- упало: ${failures}, ошибок: ${errors}, пропущено: ${skipped}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Unit tests::${total} тестов, упало ${failures}, ошибок ${errors}"
+          if [ "${total}" -eq 0 ]; then
+            echo "::warning title=Unit tests::Ни один тест не выполнился"
+          fi
+
       - name: Lint
         env:
           BUILD_VERSION_CODE: ${{ github.run_number }}
