@@ -32,8 +32,10 @@ val appVersionName: String =
 // CI decodes it from GitHub Secrets into a temp file and passes the path via BOX_KEYSTORE_PATH.
 val keystorePath: String? = System.getenv("BOX_KEYSTORE_PATH")
 val keystorePassword: String? = System.getenv("BOX_KEYSTORE_PASSWORD")
-val keyAlias: String = System.getenv("BOX_KEY_ALIAS") ?: "boxkeeper"
-val keyPassword: String? = System.getenv("BOX_KEY_PASSWORD") ?: keystorePassword
+// NB: names deliberately differ from the Gradle DSL property names (keyAlias/keyPassword),
+// otherwise the assignment inside signingConfigs { } would resolve to itself and stay null.
+val signingKeyAlias: String = System.getenv("BOX_KEY_ALIAS") ?: "boxkeeper"
+val signingKeyPassword: String? = System.getenv("BOX_KEY_PASSWORD") ?: keystorePassword
 val hasReleaseSigning: Boolean =
     !keystorePath.isNullOrBlank() && file(keystorePath).exists() && !keystorePassword.isNullOrBlank()
 
@@ -57,8 +59,8 @@ android {
             create("release") {
                 storeFile = file(keystorePath!!)
                 storePassword = keystorePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
             }
         }
     }
