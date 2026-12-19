@@ -1,0 +1,254 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Tests + APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Web OAuth client id is NOT a secret (it ships inside the APK), but keep it out of git.
+      # Set it as an Actions *variable* (or *secret*) named GOOGLE_WEB_CLIENT_ID.
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Environment info
+        run: |
+          {
+            echo "=== java ==="; java -version 2>&1
+            echo "=== sdk ==="; echo "ANDROID_HOME=${ANDROID_HOME:-}"; echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+            ls -la "${ANDROID_HOME:-/usr/local/lib/android/sdk}" 2>&1 || true
+            echo "--- platforms ---"; ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms" 2>&1 || true
+            echo "--- build-tools ---"; ls "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" 2>&1 || true
+            echo "--- gradle ---"; gradle --version 2>&1 | head -20
+          } 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      # Signing secrets are never exposed to pull requests from forks.
+      # Same-repository pull requests may reuse the persistent test key.
+      - name: Check signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BOX_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BOX_KEYSTORE_PASSWORD }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          allowed="true"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${PR_HEAD_REPO}" != "${{ github.repository }}" ]; then
+            allowed="false"
+            echo "Pull request from a fork: signing secrets are not available." | tee -a "$RUNNER_TEMP/ci.log"
+          fi
+          if [ -z "${KEYSTORE_BASE64}" ] || [ -z "${KEYSTORE_PASSWORD}" ]; then
+            allowed="false"
+            echo "Signing secrets are not configured." | tee -a "$RUNNER_TEMP/ci.log"
+          fi
+          echo "available=${allowed}" >> "$GITHUB_OUTPUT"
+
+      - name: Version info
+        run: |
+          echo "versionCode = ${{ github.run_number }}"
+          echo "versionName = 1.0.${{ github.run_number }}"
+
+      - name: Unit tests
+        env:
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      - name: Unit test summary
+        if: always()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(app/build/test-results/testDebugUnitTest/*.xml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::warning title=Unit tests::Отчёты unit-тестов не найдены"
+            exit 0
+          fi
+          read -r total failures errors skipped < <(awk '
+            /<testsuite / {
+              for (i = 1; i <= NF; i++) {
+                if ($i ~ /^tests="/)      { gsub(/[^0-9]/, "", $i); t += $i }
+                if ($i ~ /^failures="/)   { gsub(/[^0-9]/, "", $i); f += $i }
+                if ($i ~ /^errors="/)     { gsub(/[^0-9]/, "", $i); e += $i }
+                if ($i ~ /^skipped="/)    { gsub(/[^0-9]/, "", $i); s += $i }
+              }
+            }
+            END { printf "%d %d %d %d\n", t, f, e, s }' "${files[@]}")
+          echo "Unit tests: ${total}, failures: ${failures}, errors: ${errors}, skipped: ${skipped}" | tee -a "$RUNNER_TEMP/ci.log"
+          {
+            echo "### Unit-тесты"
+            echo "- всего: ${total}"
+            echo "- упало: ${failures}, ошибок: ${errors}, пропущено: ${skipped}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Unit tests::${total} тестов, упало ${failures}, ошибок ${errors}"
+          if [ "${total}" -eq 0 ]; then
+            echo "::warning title=Unit tests::Ни один тест не выполнился"
+          fi
+
+      - name: Lint
+        env:
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:lintDebug --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      - name: Decode keystore
+        if: steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BOX_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > "${RUNNER_TEMP}/box-release.jks"
+          ls -l "${RUNNER_TEMP}/box-release.jks" | tee -a "$RUNNER_TEMP/ci.log"
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.available == 'true'
+        env:
+          BOX_KEYSTORE_PATH: ${{ runner.temp }}/box-release.jks
+          BOX_KEYSTORE_PASSWORD: ${{ secrets.BOX_KEYSTORE_PASSWORD }}
+          BOX_KEY_ALIAS: ${{ secrets.BOX_KEY_ALIAS }}
+          BOX_KEY_PASSWORD: ${{ secrets.BOX_KEY_PASSWORD }}
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleRelease --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      - name: Verify APK signature and version
+        if: steps.signing.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n 1)
+          echo "APK: ${APK}" | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+          "${BUILD_TOOLS}/aapt2" dump badging "$APK" 2>&1 | grep -E "^package:" | tee -a "$RUNNER_TEMP/ci.log"
+          echo "::notice title=APK package::$( "${BUILD_TOOLS}/aapt2" dump badging "$APK" | grep -E '^package:' )"
+          echo "::notice title=APK SHA-1::$( "${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" | grep -i 'SHA-1 certificate' | head -1 )"
+          mkdir -p out
+          cp "$APK" "out/boxes-1.0.${{ github.run_number }}.apk"
+          {
+            echo "### Подписанный APK"
+            echo '```'
+            tail -n 40 "$RUNNER_TEMP/ci.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build debug APK (no persistent signing key available)
+        if: steps.signing.outputs.available != 'true'
+        env:
+          BUILD_VERSION_CODE: ${{ github.run_number }}
+          BUILD_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee -a "$RUNNER_TEMP/ci.log"
+
+      - name: Warn about missing signing secrets
+        if: steps.signing.outputs.available != 'true'
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          mkdir -p out
+          cp "$APK" "out/boxes-UNSTABLE-SIGNATURE-debug-1.0.${{ github.run_number }}.apk"
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ### Подписанный APK недоступен
+
+          Секреты `BOX_KEYSTORE_BASE64` и `BOX_KEYSTORE_PASSWORD` не заданы (или это pull request из форка),
+          поэтому подписать APK постоянным ключом невозможно.
+
+          В артефакте лежит **debug-сборка** с автоматически созданным ключом CI.
+          Она подходит только для первого запуска: Android не установит её поверх другой сборки
+          и не сохранит данные при обновлении.
+
+          Как включить нормальную подпись — см. README, раздел «Постоянная подпись APK».
+          EOF
+          echo "::warning::Подписанный APK не собран: добавьте BOX_KEYSTORE_BASE64 и BOX_KEYSTORE_PASSWORD в GitHub Secrets."
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.signing.outputs.available == 'true' && 'boxes-apk-signed' || 'boxes-apk-UNSTABLE-SIGNATURE' }}
+          path: out/*.apk
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/tests/**
+            app/build/reports/lint-results-debug.html
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-log
+          path: ${{ runner.temp }}/ci.log
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Publish build log to the pull request
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "### Ошибки сборки"
+            echo '```'
+            grep -E "^(e): " "$RUNNER_TEMP/ci.log" 2>/dev/null | head -80 || true
+            echo '```'
+            echo ""
+            echo '```'
+            awk '/\* What went wrong/{flag=1} flag' "$RUNNER_TEMP/ci.log" 2>/dev/null | head -40 || true
+            echo '```'
+            echo ""
+            echo "<details><summary>хвост лога</summary>"
+            echo ""
+            echo '```'
+            tail -c 6000 "$RUNNER_TEMP/ci.log" 2>/dev/null || echo "(лог пуст)"
+            echo '```'
+            echo ""
+            echo "</details>"
+          } > "$RUNNER_TEMP/comment.md"
+          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/comment.md" || echo "cannot comment"
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/box-release.jks"

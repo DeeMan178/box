@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- box body -->
+    <path
+        android:fillColor="#7FE3C4"
+        android:pathData="M30,46 L54,56 L54,82 L30,72 Z" />
+    <path
+        android:fillColor="#4FB79A"
+        android:pathData="M78,46 L54,56 L54,82 L78,72 Z" />
+    <!-- box lid -->
+    <path
+        android:fillColor="#B8F5E2"
+        android:pathData="M54,30 L78,41 L54,52 L30,41 Z" />
+    <!-- handle line on the lid -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M46,40 L62,40 L62,43 L46,43 Z" />
+</vector>
